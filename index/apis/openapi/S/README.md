@@ -1,6 +1,6 @@
 # APIs — S
 
-Browsing 803 APIs starting with **S**.
+Browsing 804 APIs starting with **S**.
 
 [0](../0) · [1](../1) · [2](../2) · [3](../3) · [4](../4) · [5](../5) · [6](../6) · [7](../7) · [8](../8) · [9](../9) · [A](../A) · [B](../B) · [C](../C) · [D](../D) · [E](../E) · [F](../F) · [G](../G) · [H](../H) · [I](../I) · [J](../J) · [K](../K) · [L](../L) · [M](../M) · [N](../N) · [O](../O) · [P](../P) · [Q](../Q) · [R](../R) · **S** · [T](../T) · [U](../U) · [V](../V) · [W](../W) · [X](../X) · [Y](../Y) · [Z](../Z) · [~rest](../~rest)
 
@@ -796,6 +796,7 @@ Browsing 803 APIs starting with **S**.
 | [sympa.community](../../../../apis/openapi/sympa.community) | [main](../../../../apis/openapi/sympa.community/main) |
 | [symphony.com](../../../../apis/openapi/symphony.com) | [main](../../../../apis/openapi/symphony.com/main) |
 | [sympla.com.br](../../../../apis/openapi/sympla.com.br) | [main](../../../../apis/openapi/sympla.com.br/main) |
+| [synapselayer.org](../../../../apis/openapi/synapselayer.org) | [main](../../../../apis/openapi/synapselayer.org/main) |
 | [synchroteam.com](../../../../apis/openapi/synchroteam.com) | [synchroteam-api](../../../../apis/openapi/synchroteam.com/synchroteam-api) |
 | [synclabs.so](../../../../apis/openapi/synclabs.so) | [main](../../../../apis/openapi/synclabs.so/main) |
 | [syncromsp.com](../../../../apis/openapi/syncromsp.com) | [main](../../../../apis/openapi/syncromsp.com/main) |
