@@ -1,6 +1,6 @@
 # APIs — A
 
-Browsing 522 APIs starting with **A**.
+Browsing 523 APIs starting with **A**.
 
 [0](../0) · [1](../1) · [2](../2) · [3](../3) · [4](../4) · [5](../5) · [6](../6) · [7](../7) · [8](../8) · [9](../9) · **A** · [B](../B) · [C](../C) · [D](../D) · [E](../E) · [F](../F) · [G](../G) · [H](../H) · [I](../I) · [J](../J) · [K](../K) · [L](../L) · [M](../M) · [N](../N) · [O](../O) · [P](../P) · [Q](../Q) · [R](../R) · [S](../S) · [T](../T) · [U](../U) · [V](../V) · [W](../W) · [X](../X) · [Y](../Y) · [Z](../Z) · [~rest](../~rest)
 
@@ -400,6 +400,7 @@ Browsing 522 APIs starting with **A**.
 | [appdeploy.ai](../../../../apis/openapi/appdeploy.ai) | [main](../../../../apis/openapi/appdeploy.ai/main) |
 | [appealgo.com](../../../../apis/openapi/appealgo.com) | [main](../../../../apis/openapi/appealgo.com/main) |
 | [appfolio.com](../../../../apis/openapi/appfolio.com) | [main](../../../../apis/openapi/appfolio.com/main) |
+| [appgoat.ai](../../../../apis/openapi/appgoat.ai) | [main](../../../../apis/openapi/appgoat.ai/main) |
 | [apple.com](../../../../apis/openapi/apple.com) | [app-store-connect](../../../../apis/openapi/apple.com/app-store-connect) · [app-store-connect-api](../../../../apis/openapi/apple.com/app-store-connect-api) · [sirikit-cloud-media](../../../../apis/openapi/apple.com/sirikit-cloud-media) |
 | [applitools.com](../../../../apis/openapi/applitools.com) | [main](../../../../apis/openapi/applitools.com/main) |
 | [applystead.com](../../../../apis/openapi/applystead.com) | [main](../../../../apis/openapi/applystead.com/main) |
