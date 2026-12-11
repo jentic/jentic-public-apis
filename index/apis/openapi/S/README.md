@@ -1,6 +1,6 @@
 # APIs — S
 
-Browsing 807 APIs starting with **S**.
+Browsing 809 APIs starting with **S**.
 
 [0](../0) · [1](../1) · [2](../2) · [3](../3) · [4](../4) · [5](../5) · [6](../6) · [7](../7) · [8](../8) · [9](../9) · [A](../A) · [B](../B) · [C](../C) · [D](../D) · [E](../E) · [F](../F) · [G](../G) · [H](../H) · [I](../I) · [J](../J) · [K](../K) · [L](../L) · [M](../M) · [N](../N) · [O](../O) · [P](../P) · [Q](../Q) · [R](../R) · **S** · [T](../T) · [U](../U) · [V](../V) · [W](../W) · [X](../X) · [Y](../Y) · [Z](../Z) · [~rest](../~rest)
 
@@ -463,6 +463,7 @@ Browsing 807 APIs starting with **S**.
 | [stackexchange.com](../../../../apis/openapi/stackexchange.com) | [main](../../../../apis/openapi/stackexchange.com/main) |
 | [stadiamaps.com](../../../../apis/openapi/stadiamaps.com) | [stadiamaps-geospatial-api](../../../../apis/openapi/stadiamaps.com/stadiamaps-geospatial-api) |
 | [stadiq.app](../../../../apis/openapi/stadiq.app) | [main](../../../../apis/openapi/stadiq.app/main) |
+| [staffsign.de](../../../../apis/openapi/staffsign.de) | [main](../../../../apis/openapi/staffsign.de/main) |
 | [staffviz.com](../../../../apis/openapi/staffviz.com) | [main](../../../../apis/openapi/staffviz.com/main) |
 | [stafiz.net](../../../../apis/openapi/stafiz.net) | [main](../../../../apis/openapi/stafiz.net/main) |
 | [staging-biz.coinprofile.co](../../../../apis/openapi/staging-biz.coinprofile.co) | [partna](../../../../apis/openapi/staging-biz.coinprofile.co/partna) |
@@ -491,6 +492,7 @@ Browsing 807 APIs starting with **S**.
 | [steadywrk.app](../../../../apis/openapi/steadywrk.app) | [main](../../../../apis/openapi/steadywrk.app/main) |
 | [steakhouseapi.xyz](../../../../apis/openapi/steakhouseapi.xyz) | [main](../../../../apis/openapi/steakhouseapi.xyz/main) |
 | [stealthseminar.com](../../../../apis/openapi/stealthseminar.com) | [stealthseminar-api](../../../../apis/openapi/stealthseminar.com/stealthseminar-api) |
+| [steamgpt.net](../../../../apis/openapi/steamgpt.net) | [main](../../../../apis/openapi/steamgpt.net/main) |
 | [steampowered.com](../../../../apis/openapi/steampowered.com) | [main](../../../../apis/openapi/steampowered.com/main) |
 | [stedi.com](../../../../apis/openapi/stedi.com) | [7 APIs](../../../../apis/openapi/stedi.com) |
 | [stellantis.com](../../../../apis/openapi/stellantis.com) | [stellantis-connected-vehicle-api](../../../../apis/openapi/stellantis.com/stellantis-connected-vehicle-api) |
