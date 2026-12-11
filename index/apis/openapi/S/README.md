@@ -1,6 +1,6 @@
 # APIs — S
 
-Browsing 809 APIs starting with **S**.
+Browsing 810 APIs starting with **S**.
 
 [0](../0) · [1](../1) · [2](../2) · [3](../3) · [4](../4) · [5](../5) · [6](../6) · [7](../7) · [8](../8) · [9](../9) · [A](../A) · [B](../B) · [C](../C) · [D](../D) · [E](../E) · [F](../F) · [G](../G) · [H](../H) · [I](../I) · [J](../J) · [K](../K) · [L](../L) · [M](../M) · [N](../N) · [O](../O) · [P](../P) · [Q](../Q) · [R](../R) · **S** · [T](../T) · [U](../U) · [V](../V) · [W](../W) · [X](../X) · [Y](../Y) · [Z](../Z) · [~rest](../~rest)
 
@@ -568,6 +568,7 @@ Browsing 809 APIs starting with **S**.
 | [surveysparrow.com](../../../../apis/openapi/surveysparrow.com) | [main](../../../../apis/openapi/surveysparrow.com/main) |
 | [survicate.com](../../../../apis/openapi/survicate.com) | [main](../../../../apis/openapi/survicate.com/main) |
 | [survser.com](../../../../apis/openapi/survser.com) | [main](../../../../apis/openapi/survser.com/main) |
+| [sustainmetrics.net](../../../../apis/openapi/sustainmetrics.net) | [main](../../../../apis/openapi/sustainmetrics.net/main) |
 | [svg.new](../../../../apis/openapi/svg.new) | [main](../../../../apis/openapi/svg.new/main) |
 | [svix.com](../../../../apis/openapi/svix.com) | [main](../../../../apis/openapi/svix.com/main) |
 | [swagger-api](../../../../apis/openapi/swagger-api) | [petstore](../../../../apis/openapi/swagger-api/petstore) |
