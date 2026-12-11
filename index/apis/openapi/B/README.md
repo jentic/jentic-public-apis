@@ -1,6 +1,6 @@
 # APIs — B
 
-Browsing 281 APIs starting with **B**.
+Browsing 282 APIs starting with **B**.
 
 [0](../0) · [1](../1) · [2](../2) · [3](../3) · [4](../4) · [5](../5) · [6](../6) · [7](../7) · [8](../8) · [9](../9) · [A](../A) · **B** · [C](../C) · [D](../D) · [E](../E) · [F](../F) · [G](../G) · [H](../H) · [I](../I) · [J](../J) · [K](../K) · [L](../L) · [M](../M) · [N](../N) · [O](../O) · [P](../P) · [Q](../Q) · [R](../R) · [S](../S) · [T](../T) · [U](../U) · [V](../V) · [W](../W) · [X](../X) · [Y](../Y) · [Z](../Z) · [~rest](../~rest)
 
@@ -256,6 +256,7 @@ Browsing 281 APIs starting with **B**.
 | [bugherd.com](../../../../apis/openapi/bugherd.com) | [main](../../../../apis/openapi/bugherd.com/main) |
 | [bugshot.de](../../../../apis/openapi/bugshot.de) | [main](../../../../apis/openapi/bugshot.de/main) |
 | [bugsnag.com](../../../../apis/openapi/bugsnag.com) | [main](../../../../apis/openapi/bugsnag.com/main) |
+| [builddata.ca](../../../../apis/openapi/builddata.ca) | [main](../../../../apis/openapi/builddata.ca/main) |
 | [buildium.com](../../../../apis/openapi/buildium.com) | [main](../../../../apis/openapi/buildium.com/main) |
 | [buildkite.com](../../../../apis/openapi/buildkite.com) | [main](../../../../apis/openapi/buildkite.com/main) |
 | [builtfirst.com](../../../../apis/openapi/builtfirst.com) | [main](../../../../apis/openapi/builtfirst.com/main) |
