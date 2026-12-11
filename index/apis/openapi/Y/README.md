@@ -23,7 +23,7 @@ Browsing 25 APIs starting with **Y**.
 | [yodlee.com](../../../../apis/openapi/yodlee.com) | [main](../../../../apis/openapi/yodlee.com/main) |
 | [yokka.ai](../../../../apis/openapi/yokka.ai) | [main](../../../../apis/openapi/yokka.ai/main) |
 | [yotpo.com](../../../../apis/openapi/yotpo.com) | [yotpo-app-developer-api](../../../../apis/openapi/yotpo.com/yotpo-app-developer-api) · [yotpo-ugc-api](../../../../apis/openapi/yotpo.com/yotpo-ugc-api) |
-| [you.com](../../../../apis/openapi/you.com) | [main](../../../../apis/openapi/you.com/main) |
+| [you.com](../../../../apis/openapi/you.com) | [extract](../../../../apis/openapi/you.com/extract) · [main](../../../../apis/openapi/you.com/main) · [research](../../../../apis/openapi/you.com/research) |
 | [youneedabudget.com](../../../../apis/openapi/youneedabudget.com) | [main](../../../../apis/openapi/youneedabudget.com/main) · [ynab-api-endpoints](../../../../apis/openapi/youneedabudget.com/ynab-api-endpoints) |
 | [your.rentals](../../../../apis/openapi/your.rentals) | [main](../../../../apis/openapi/your.rentals/main) |
 | [yourang.ai](../../../../apis/openapi/yourang.ai) | [main](../../../../apis/openapi/yourang.ai/main) |
