@@ -1,6 +1,6 @@
 # APIs — S
 
-Browsing 810 APIs starting with **S**.
+Browsing 811 APIs starting with **S**.
 
 [0](../0) · [1](../1) · [2](../2) · [3](../3) · [4](../4) · [5](../5) · [6](../6) · [7](../7) · [8](../8) · [9](../9) · [A](../A) · [B](../B) · [C](../C) · [D](../D) · [E](../E) · [F](../F) · [G](../G) · [H](../H) · [I](../I) · [J](../J) · [K](../K) · [L](../L) · [M](../M) · [N](../N) · [O](../O) · [P](../P) · [Q](../Q) · [R](../R) · **S** · [T](../T) · [U](../U) · [V](../V) · [W](../W) · [X](../X) · [Y](../Y) · [Z](../Z) · [~rest](../~rest)
 
@@ -544,6 +544,7 @@ Browsing 810 APIs starting with **S**.
 | [supademo.com](../../../../apis/openapi/supademo.com) | [main](../../../../apis/openapi/supademo.com/main) |
 | [superbot.one](../../../../apis/openapi/superbot.one) | [main](../../../../apis/openapi/superbot.one/main) |
 | [supercell.com](../../../../apis/openapi/supercell.com) | [brawl-stars](../../../../apis/openapi/supercell.com/brawl-stars) · [clash-of-clans](../../../../apis/openapi/supercell.com/clash-of-clans) · [clash-royale](../../../../apis/openapi/supercell.com/clash-royale) |
+| [superduperbundle.com](../../../../apis/openapi/superduperbundle.com) | [main](../../../../apis/openapi/superduperbundle.com/main) |
 | [superfeedr.com](../../../../apis/openapi/superfeedr.com) | [main](../../../../apis/openapi/superfeedr.com/main) |
 | [superforms.co](../../../../apis/openapi/superforms.co) | [main](../../../../apis/openapi/superforms.co/main) |
 | [superfuds.pandoty.com](../../../../apis/openapi/superfuds.pandoty.com) | [main](../../../../apis/openapi/superfuds.pandoty.com/main) |
