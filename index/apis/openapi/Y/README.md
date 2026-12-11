@@ -1,6 +1,6 @@
 # APIs — Y
 
-Browsing 25 APIs starting with **Y**.
+Browsing 26 APIs starting with **Y**.
 
 [0](../0) · [1](../1) · [2](../2) · [3](../3) · [4](../4) · [5](../5) · [6](../6) · [7](../7) · [8](../8) · [9](../9) · [A](../A) · [B](../B) · [C](../C) · [D](../D) · [E](../E) · [F](../F) · [G](../G) · [H](../H) · [I](../I) · [J](../J) · [K](../K) · [L](../L) · [M](../M) · [N](../N) · [O](../O) · [P](../P) · [Q](../Q) · [R](../R) · [S](../S) · [T](../T) · [U](../U) · [V](../V) · [W](../W) · [X](../X) · **Y** · [Z](../Z) · [~rest](../~rest)
 
@@ -10,6 +10,7 @@ Browsing 25 APIs starting with **Y**.
 | [yapily.com](../../../../apis/openapi/yapily.com) | [main](../../../../apis/openapi/yapily.com/main) |
 | [yapla.com](../../../../apis/openapi/yapla.com) | [main](../../../../apis/openapi/yapla.com/main) |
 | [ybug.io](../../../../apis/openapi/ybug.io) | [main](../../../../apis/openapi/ybug.io/main) |
+| [yellowstake.com](../../../../apis/openapi/yellowstake.com) | [agent-desk](../../../../apis/openapi/yellowstake.com/agent-desk) |
 | [yelp.com](../../../../apis/openapi/yelp.com) | [main](../../../../apis/openapi/yelp.com/main) |
 | [yepcode.io](../../../../apis/openapi/yepcode.io) | [main](../../../../apis/openapi/yepcode.io/main) |
 | [yespo.io](../../../../apis/openapi/yespo.io) | [marketing-api](../../../../apis/openapi/yespo.io/marketing-api) · [yespo-api](../../../../apis/openapi/yespo.io/yespo-api) |
