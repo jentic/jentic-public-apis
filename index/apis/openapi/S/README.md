@@ -1,6 +1,6 @@
 # APIs — S
 
-Browsing 812 APIs starting with **S**.
+Browsing 814 APIs starting with **S**.
 
 [0](../0) · [1](../1) · [2](../2) · [3](../3) · [4](../4) · [5](../5) · [6](../6) · [7](../7) · [8](../8) · [9](../9) · [A](../A) · [B](../B) · [C](../C) · [D](../D) · [E](../E) · [F](../F) · [G](../G) · [H](../H) · [I](../I) · [J](../J) · [K](../K) · [L](../L) · [M](../M) · [N](../N) · [O](../O) · [P](../P) · [Q](../Q) · [R](../R) · **S** · [T](../T) · [U](../U) · [V](../V) · [W](../W) · [X](../X) · [Y](../Y) · [Z](../Z) · [~rest](../~rest)
 
@@ -361,6 +361,7 @@ Browsing 812 APIs starting with **S**.
 | [socialcrawl.dev](../../../../apis/openapi/socialcrawl.dev) | [main](../../../../apis/openapi/socialcrawl.dev/main) |
 | [socialdata.tools](../../../../apis/openapi/socialdata.tools) | [main](../../../../apis/openapi/socialdata.tools/main) |
 | [socialkit.dev](../../../../apis/openapi/socialkit.dev) | [main](../../../../apis/openapi/socialkit.dev/main) |
+| [socialmediascraper.org](../../../../apis/openapi/socialmediascraper.org) | [main](../../../../apis/openapi/socialmediascraper.org/main) |
 | [socialrails.com](../../../../apis/openapi/socialrails.com) | [main](../../../../apis/openapi/socialrails.com/main) |
 | [soda.io](../../../../apis/openapi/soda.io) | [main](../../../../apis/openapi/soda.io/main) |
 | [softbankrobotics.com](../../../../apis/openapi/softbankrobotics.com) | [softbankrobotics](../../../../apis/openapi/softbankrobotics.com/softbankrobotics) |
@@ -371,6 +372,7 @@ Browsing 812 APIs starting with **S**.
 | [sokosumi.com](../../../../apis/openapi/sokosumi.com) | [main](../../../../apis/openapi/sokosumi.com/main) |
 | [solas.id](../../../../apis/openapi/solas.id) | [main](../../../../apis/openapi/solas.id/main) |
 | [solcast.com.au](../../../../apis/openapi/solcast.com.au) | [main](../../../../apis/openapi/solcast.com.au/main) |
+| [soldgraph.com](../../../../apis/openapi/soldgraph.com) | [main](../../../../apis/openapi/soldgraph.com/main) |
 | [soldo.com](../../../../apis/openapi/soldo.com) | [main](../../../../apis/openapi/soldo.com/main) |
 | [solidtime.io](../../../../apis/openapi/solidtime.io) | [main](../../../../apis/openapi/solidtime.io/main) |
 | [solutiontech.tech](../../../../apis/openapi/solutiontech.tech) | [main](../../../../apis/openapi/solutiontech.tech/main) |
