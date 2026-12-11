@@ -1,6 +1,6 @@
 # APIs — P
 
-Browsing 392 APIs starting with **P**.
+Browsing 393 APIs starting with **P**.
 
 [0](../0) · [1](../1) · [2](../2) · [3](../3) · [4](../4) · [5](../5) · [6](../6) · [7](../7) · [8](../8) · [9](../9) · [A](../A) · [B](../B) · [C](../C) · [D](../D) · [E](../E) · [F](../F) · [G](../G) · [H](../H) · [I](../I) · [J](../J) · [K](../K) · [L](../L) · [M](../M) · [N](../N) · [O](../O) · **P** · [Q](../Q) · [R](../R) · [S](../S) · [T](../T) · [U](../U) · [V](../V) · [W](../W) · [X](../X) · [Y](../Y) · [Z](../Z) · [~rest](../~rest)
 
@@ -14,6 +14,7 @@ Browsing 392 APIs starting with **P**.
 | [pachca.com](../../../../apis/openapi/pachca.com) | [main](../../../../apis/openapi/pachca.com/main) |
 | [packagist.com](../../../../apis/openapi/packagist.com) | [main](../../../../apis/openapi/packagist.com/main) |
 | [packagist.org](../../../../apis/openapi/packagist.org) | [main](../../../../apis/openapi/packagist.org/main) |
+| [packet.guru](../../../../apis/openapi/packet.guru) | [main](../../../../apis/openapi/packet.guru/main) |
 | [packetfabric.com](../../../../apis/openapi/packetfabric.com) | [main](../../../../apis/openapi/packetfabric.com/main) |
 | [paddle.com](../../../../apis/openapi/paddle.com) | [main](../../../../apis/openapi/paddle.com/main) |
 | [padlet.dev](../../../../apis/openapi/padlet.dev) | [main](../../../../apis/openapi/padlet.dev/main) |
