@@ -1,6 +1,6 @@
 # APIs — S
 
-Browsing 811 APIs starting with **S**.
+Browsing 812 APIs starting with **S**.
 
 [0](../0) · [1](../1) · [2](../2) · [3](../3) · [4](../4) · [5](../5) · [6](../6) · [7](../7) · [8](../8) · [9](../9) · [A](../A) · [B](../B) · [C](../C) · [D](../D) · [E](../E) · [F](../F) · [G](../G) · [H](../H) · [I](../I) · [J](../J) · [K](../K) · [L](../L) · [M](../M) · [N](../N) · [O](../O) · [P](../P) · [Q](../Q) · [R](../R) · **S** · [T](../T) · [U](../U) · [V](../V) · [W](../W) · [X](../X) · [Y](../Y) · [Z](../Z) · [~rest](../~rest)
 
@@ -461,6 +461,7 @@ Browsing 811 APIs starting with **S**.
 | [stability.ai](../../../../apis/openapi/stability.ai) | [main](../../../../apis/openapi/stability.ai/main) |
 | [stack-auth.com](../../../../apis/openapi/stack-auth.com) | [main](../../../../apis/openapi/stack-auth.com/main) |
 | [stackexchange.com](../../../../apis/openapi/stackexchange.com) | [main](../../../../apis/openapi/stackexchange.com/main) |
+| [stackscan.com](../../../../apis/openapi/stackscan.com) | [main](../../../../apis/openapi/stackscan.com/main) |
 | [stadiamaps.com](../../../../apis/openapi/stadiamaps.com) | [stadiamaps-geospatial-api](../../../../apis/openapi/stadiamaps.com/stadiamaps-geospatial-api) |
 | [stadiq.app](../../../../apis/openapi/stadiq.app) | [main](../../../../apis/openapi/stadiq.app/main) |
 | [staffsign.de](../../../../apis/openapi/staffsign.de) | [main](../../../../apis/openapi/staffsign.de/main) |
