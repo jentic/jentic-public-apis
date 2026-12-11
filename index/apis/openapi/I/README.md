@@ -1,6 +1,6 @@
 # APIs — I
 
-Browsing 141 APIs starting with **I**.
+Browsing 142 APIs starting with **I**.
 
 [0](../0) · [1](../1) · [2](../2) · [3](../3) · [4](../4) · [5](../5) · [6](../6) · [7](../7) · [8](../8) · [9](../9) · [A](../A) · [B](../B) · [C](../C) · [D](../D) · [E](../E) · [F](../F) · [G](../G) · [H](../H) · **I** · [J](../J) · [K](../K) · [L](../L) · [M](../M) · [N](../N) · [O](../O) · [P](../P) · [Q](../Q) · [R](../R) · [S](../S) · [T](../T) · [U](../U) · [V](../V) · [W](../W) · [X](../X) · [Y](../Y) · [Z](../Z) · [~rest](../~rest)
 
@@ -107,6 +107,7 @@ Browsing 141 APIs starting with **I**.
 | [io.adafruit.com](../../../../apis/openapi/io.adafruit.com) | [adafruit-io](../../../../apis/openapi/io.adafruit.com/adafruit-io) · [adafruit-io-api](../../../../apis/openapi/io.adafruit.com/adafruit-io-api) |
 | [io.catchpoint.com](../../../../apis/openapi/io.catchpoint.com) | [main](../../../../apis/openapi/io.catchpoint.com/main) |
 | [ip-api](../../../../apis/openapi/ip-api) | [main](../../../../apis/openapi/ip-api/main) |
+| [ip-api.io](../../../../apis/openapi/ip-api.io) | [main](../../../../apis/openapi/ip-api.io/main) |
 | [ip2location.com](../../../../apis/openapi/ip2location.com) | [geolocation](../../../../apis/openapi/ip2location.com/geolocation) |
 | [ip2location.io](../../../../apis/openapi/ip2location.io) | [main](../../../../apis/openapi/ip2location.io/main) |
 | [ip2proxy.com](../../../../apis/openapi/ip2proxy.com) | [main](../../../../apis/openapi/ip2proxy.com/main) |
