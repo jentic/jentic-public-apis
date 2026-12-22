@@ -1,0 +1,3066 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "JenVid API",
+    "version": "2026-10-23",
+    "summary": "Generate images, video and audio with the models available in the JenVid studio.",
+    "description": "The public API uses the same models, input validation, prices and wallet as the studio. Every request is made\nto JenVid; you never need (or receive) any other address or credentials.\n\n## Authentication\nCreate a key in the **API console** (`/console/keys`) and send it as a bearer token:\n`Authorization: Bearer gj_live_xxxxxxxx_...`. Keys are shown once and stored only as a hash. A key carries scopes\n(`generate`, `read`, `assets`, `redeem`), an optional model allow-list, an optional credit budget and an optional\nexpiry. Revoked, rotated-out and expired keys stop working immediately. Keys can never perform administrative\nactions. Cookies are ignored on `/v1`. The same key is also accepted in an `X-API-Key` header.\n\nEvery `/v1` response is JSON, including errors: a path that is not an API endpoint answers `404` with the error\nenvelope (`invalid_request`), never an HTML page.\n\n## Credits and amounts\nCredits are bought as plans (see the Pricing page). Amounts are exact decimal strings with six decimal places, e.g. `\"0.025000\"`.\nPrices can be fractions of a credit. Credits are reserved when a generation is accepted, captured when it\nsucceeds and released when it fails or is cancelled before the model accepts it. When a request buys several\noutputs, only delivered outputs are charged.\n\nThe standard pack is 240 credits for US$24, valid 30 days. There is no checkout: \"Buy now\" opens Telegram to the\nadmin (@legit_is_back).\n\nCredits are valid for 30 days from the moment they are added (voucher, promo, sign-up bonus, top-up or any other\ngrant); credits added before this rule have no expiry. Spending always uses the credits that expire first, and\nexpired credits do not roll over. `GET /v1/balance` returns `expiring[]` (each lot with credits left:\n`credits`, `expires_at`; `expires_at` is `null` for credits without an expiry), `next_expiry` (the soonest one, or\n`null`) and `validity_days`.\n\n## Pricing examples (illustrative)\n* A model priced at 0.03 credits per image: 4 images = `\"0.120000\"`.\n* A video model priced at 0.10 credits per second: a 5 second clip = `\"0.500000\"`.\nAlways call `POST /v1/quotes` for the exact price; pass the returned `quote_id` to `POST /v1/generations` to lock\nit (quotes expire after 15 minutes and can be used once).\n\n## Errors\nEvery error has the same shape: `{\"error\": {\"code\": \"...\", \"message\": \"...\", \"retryable\": false, \"request_id\": \"req_...\"}}`\n(plus optional `details`) and every response carries an `X-Request-Id` header. The `/v1/media/*` endpoints use the\nlowercase codes in \"Media API errors\" below; the older `/v1/generations` family uses the UPPER_CASE codes in this table. Quote the request id when contacting support. Messages never contain\nupstream hostnames or diagnostics.\n\n| HTTP | code | meaning |\n|---|---|---|\n| 400 | INVALID_JSON, INVALID_REQUEST | malformed request: body not a JSON object, missing/mistyped top-level field (`model`, `mode`, `inputs` not an object...), bad query parameter or cursor, malformed `Idempotency-Key` |\n| 401 | UNAUTHENTICATED | missing, wrong, revoked or expired key |\n| 402 | INSUFFICIENT_CREDITS, KEY_BUDGET_EXCEEDED, SPEND_CAP_REACHED | wallet, key budget or account daily spending limit too low |\n| 403 | INSUFFICIENT_SCOPE, MODEL_NOT_ALLOWED, BANNED, ACCOUNT_SUSPENDED, GENERATION_SUSPENDED, CREDITS_ROLE_REQUIRED, EMAIL_NOT_VERIFIED, EMAIL_VERIFICATION_UNAVAILABLE | not permitted |\n| 404 | MODEL_NOT_FOUND, GENERATION_NOT_FOUND, ASSET_NOT_FOUND, QUOTE_NOT_FOUND, OUTPUT_DELETED | unknown id (ids of other accounts are reported the same way); a model that has been retired or disabled is reported as `MODEL_NOT_FOUND` too; `OUTPUT_DELETED`: a generated file was removed before its retention ended (`{\"error\": {\"code\": \"OUTPUT_DELETED\", ...}, \"deleted\": true}`, header `X-Output-Deleted: 1`) |\n| 409 | IDEMPOTENCY_CONFLICT, IDEMPOTENCY_IN_PROGRESS, RESULT_NOT_READY, QUOTE_USED, QUOTE_EXPIRED, QUOTE_MISMATCH, ASSET_NOT_READY | state conflict (`IDEMPOTENCY_IN_PROGRESS` carries `Retry-After`) |\n| 410 | ASSET_EXPIRED, OUTPUT_EXPIRED | the referenced asset has expired, or the output expired (generated files are kept 24 hours by default) (`{\"error\": {\"code\": \"OUTPUT_EXPIRED\", ...}, \"expired\": true}`) |\n| 413 | PAYLOAD_TOO_LARGE, FILE_TOO_LARGE | body or upload over the applicable size limit |\n| 415 | UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED_TYPE | request body is not `application/json`, or upload type not accepted |\n| 422 | INVALID_INPUT, UNKNOWN_INPUT, MENTION_UNRESOLVED, MENTION_UNSUPPORTED, CONTENT_BLOCKED, INVALID_AMOUNT, PRICE_UNAVAILABLE | `inputs` rejected by the model's schema (see `details.errors`), an input key the model does not declare (`UNKNOWN_INPUT`, `details: {field, suggestion}`; nothing is charged), an `@` mention that points to no attached image (`MENTION_UNRESOLVED`), a mention the model mode cannot take (`MENTION_UNSUPPORTED`), content blocked, or no price for these inputs |\n| 429 | RATE_LIMITED, CONCURRENCY_LIMIT | slow down; honour `Retry-After` |\n| 503 | MODEL_UNAVAILABLE, MODEL_AT_CAPACITY, CAPACITY_EXCEEDED, MAINTENANCE, NOT_PRICED, MODERATION_UNAVAILABLE, STORAGE_UNAVAILABLE, UPLOADS_UNAVAILABLE, REDEEM_UNAVAILABLE | try again later; every 503 carries `Retry-After` |\n| 500 | INTERNAL | unexpected; safe to retry with the same Idempotency-Key |\n\n`MODEL_AT_CAPACITY` means the model's daily capacity is used up; `CAPACITY_EXCEEDED` means the model or the service\nis busy right now (short backlog). For 429/503 limit errors `details` is `{\"retryAfterSeconds\": n}`.\n\n### Unknown input keys\nEvery key you send must be declared by the model's input schema. An undeclared key (usually a typo such as\n`resoultion`) is rejected with `422 UNKNOWN_INPUT` and `details: {\"field\": \"resoultion\", \"suggestion\": \"resolution\"}`\n(`suggestion` is present only when a declared key is close). This applies to keys inside `inputs` / `params` and to\nunknown top-level keys of the request body, on `POST /v1/quotes`, `POST /v1/generations` and\n`POST /v1/media/generate`. The check runs before anything is priced: no quote, no hold, no job and no charge.\nThe suggestion is never applied for you; fix the key and send the request again.\n\nThe check also covers keys inside `object` inputs: an undeclared child key is rejected with `422 UNKNOWN_INPUT` and the\ndotted path as `field` (for example `style.strenght`, `suggestion: style.strength`). Before this was enforced such children were\nsilently dropped, so a request that sent extra nested keys and used to succeed now fails; remove them.\n\n### @ mentions\n`@image1`, `@video1` and `@audio1` mentions are a studio feature; the API has none. A prompt you send to `/v1` is plain text,\nincluding a literal `@audio1`. In the studio such a token is a mention: when it points to no attached file the studio answers\n`422 MENTION_UNRESOLVED`, and when the model mode takes no file of that kind it answers `422 MENTION_UNSUPPORTED`.\nBoth are rejected before a quote, hold or job exists, so nothing is charged.\n\n## Limits\n* Default 60 requests per minute per key (configurable per key) and 120 per minute per account; `X-RateLimit-Limit`\n  and `X-RateLimit-Remaining` (plus `X-RateLimit-Reset`, unix seconds) are returned on success and on 429\n  responses, and `Retry-After` on every 429 and 503.\n* Concurrent generations per account are limited (the studio and the API share the limit).\n* `POST /v1/redeem`: 10 attempts per hour per account; failed attempts count.\n* Request bodies: 2 MiB on generation and quote endpoints, 256 KiB on other JSON endpoints.\n* Prompt limits are per model and mode. The published maximum counts Unicode code points. The JSON body limit counts UTF-8 bytes.\n\n## Async media API\nThe simplest way to generate: `POST /v1/media/generate` with `{model, prompt, params, notify_url?}`\nreturns `202 {task_id, state, credits_held}`. Poll `GET /v1/media/tasks/{task_id}` every 5 seconds until\n`is_final` is true (states: `queued`, `running`, `succeeded`, `failed`, `cancelled`), or pass `notify_url` and\nreceive the same body as a signed `POST` when the task is final (attempts at once, then after 10 s, 30 s and 60 s).\n`notify_url` callbacks (event type `media.task`) are separate from the account webhooks configured in the console\n(`generation.*` events, below): different retry schedule, and the signing secret comes from\n`GET /v1/media/notify-secret`. Send `Idempotency-Key` on `POST /v1/media/generate` (1-200 chars of\n`A-Z a-z 0-9 . _ : -`); a repeat returns the original task with `Idempotent-Replayed: true`.\nRequired scopes: `generate` for submit and cancel, `read` for polling and `notify-secret`.\nFind models and their parameters with `GET /v1/media/models` (needs a key; the full list, no cursor), and price ranges\nand the per-option price matrix with `GET /v1/models/{id}/pricing`. Without a key, `GET /api/public/models` lists published models and prices (no `params`).\n`202` carries a `Location` header with the task URL. There is no endpoint that lists tasks: keep each `task_id`,\nor repeat the submit with the same `Idempotency-Key` to get the original task back.\nFailed and cancelled tasks are refunded in full; if only some outputs are delivered you are charged for those.\nThe `/v1/generations` family is the resource-style alternative (`inputs` instead of `params`, a generation `id` and `status` instead of `task_id` and `state`, UPPER_CASE error codes); it keeps working unchanged. New integrations should use `/v1/media/*`.\n\n### Output links and expiry\nEach output has a `url`. The original `url` works without signing in, and without any further call to the API, until\n`url_expires_at`. For generated files `url_expires_at` equals `file_expires_at`: the file is kept for 1 day (24 hours)\nfrom the moment the output was completed, and the link is valid for the same period. Both are UTC timestamps in\nISO 8601 format (`2026-11-03T19:01:47.000Z`); once the timestamp has passed the link is refused (`410 OUTPUT_EXPIRED`).\n* Polling the task again returns the same `url`; it does not issue a new link and does not extend the retention.\n* `expires_at` is a deprecated alias of `file_expires_at`; use `url_expires_at` and `file_expires_at` in new code.\n* Anyone who has the link can download the file. Treat it as a secret: do not log it or post it publicly.\n* Disabling or revoking an API key does not revoke links that were already issued.\n* A file is removed after `file_expires_at`; download or store what you need before then.\n\n### Cancelling\n`POST /v1/media/tasks/{id}/cancel` answers with the task, whose `cancellation` is a plain string (`cancelled`,\n`requested` or `not_cancellable`, as it always was). The additive `cancellation_details` is the object\n`{state, requested_at}` and `cancellation_state` repeats the string. `POST /v1/generations/{id}/cancel` likewise keeps\na top-level string `cancellation` and adds `cancellation_details` and `cancellation_state`; it answers `200`\n(cancelled), `202` (requested) or `409` (not_cancellable). On `GET /v1/media/tasks/{id}` `cancellation` is the object (or `null` when nothing was requested, never a string) and\n`cancellation_details` and `cancellation_state` are returned too. `GET /v1/generations/{id}` returns `cancellation` only\n(the object or `null`), without `cancellation_details`. New code should read `state` and `requested_at` from `cancellation_details` (from `cancellation` itself on `GET /v1/generations/{id}`). `state` is one of:\n* `cancelled`: the job was stopped before the model accepted it; the credits are released.\n* `requested`: the cancel request was recorded, but the job is already with the model and may still finish and be\n  charged. This is not a cancellation and the request alone does not release credits: check `state` and `credits`\n  later; the final outcome decides the amount. Stopping an accepted job is best effort and not every model can do it.\n* `not_cancellable`: the task is already final or cannot be stopped.\n\nWhile a request is pending, `GET /v1/media/tasks/{id}` carries `cancellation_details: {\"state\": \"requested\", \"requested_at\": \"<UTC ISO 8601>\"}`\n(`null` when none was made). Keep polling until the task is final and `credits` show the outcome.\n\n### Timing\nGeneration resources carry a `timing` object. `timing_basis` is `supplier_reported` when the model reported when it\nstarted running, and `dispatch_to_finish` when it did not: then `model_queue_seconds` is `null` (the wait at the model\nis unknown, not zero) and `run_seconds` covers the time from dispatch to finish. A run time of zero is never invented.\n\n### Media API errors\nThe media endpoints (`/v1/media/*`, `/v1/keys`, `/v1/models/{id}/pricing`) use lowercase codes and a\n`retryable` flag: `{\"error\": {\"code\": \"...\", \"message\": \"...\", \"retryable\": false, \"request_id\": \"req_...\"}}`.\n`retryable: true` means the same request may succeed later (honour `Retry-After`); permanent errors must not be\nretried unchanged. Messages never contain upstream details.\n\n| HTTP | code | retryable | meaning |\n|---|---|---|---|\n| 400 | invalid_request | no | malformed or invalid request, unknown task id (404), state conflict (409) |\n| 401 | unauthorized | no | missing, wrong, revoked, disabled or expired key |\n| 402 | insufficient_balance | no | wallet balance too low: redeem a code |\n| 402 | quota_exceeded | no | the key budget or the account spending limit is used up |\n| 403 | forbidden | no | missing scope, suspended account, or a management key used on a generation endpoint |\n| 403 | model_not_allowed | no | the key may not use this model |\n| 403 | ip_not_allowed | no | the key is restricted by IP address; the message names the address we saw; nothing is charged |\n| 403 | key_config_error | no | the key's configuration does not allow this model; check its settings in the console |\n| 404 | model_not_found | no | unknown model id |\n| 422 | content_policy_violation | no | the prompt or the output was blocked by content moderation |\n| 422 | unknown_input | no | an input key the model does not declare; `details` is `{field, suggestion}` (the suggestion is a hint, never applied); nothing is charged |\n| 422 | mention_unresolved | no | an `@` mention points to an image that is not attached; nothing is charged |\n| 429 | rate_limited | yes | slow down; honour `Retry-After` |\n| 500 | server_error | yes | unexpected; retry with the same `Idempotency-Key` |\n| 502 | upstream_error | yes | the model failed to produce a result |\n| 503 | channel_unavailable | yes | this model is temporarily unavailable; retry later |\n| 504 | timeout | yes | the task took too long |\n\nThe same codes appear as `error_code` on a failed task. The `/v1/generations` endpoints keep the UPPER_CASE\ncodes below and now also carry `retryable`.\n\n## IP allowlist and key management\nA key can be restricted to IP addresses or CIDR ranges (IPv4 and IPv6); requests from elsewhere get\n`403 ip_not_allowed` before anything is priced or charged. A **management key** can list, create, update and\ndelete the keys of its own account through `/v1/keys` (and nothing else); a key can never be given more than the\nkey creating it has (scopes, models, budget, rate limit, IP range, expiry). A normal key with \"allow changes via\nAPI\" can read and tune only itself. There is no rotate call and `GET /v1/keys` returns the full list (no cursor): to\nrotate without downtime create the new key (`POST /v1/keys`), deploy it, then `DELETE /v1/keys/{id}` the old one.\n\n## Idempotency\nSend `Idempotency-Key: <unique string>` (1-200 chars of `A-Z a-z 0-9 . _ : -`) on `POST /v1/media/generate` and `POST /v1/generations`.\nThe key is scoped to your **account** and the operation (not to one API key), so a retry sent with a rotated key\nstill finds the original request. Repeating the request with the same key and the same body returns the original\ngeneration (`200`, header `Idempotent-Replayed: true`) and never creates or charges a second job. The same key with a\ndifferent body returns `409 IDEMPOTENCY_CONFLICT` while the request record is retained (24 hours); after that a\nkey that already created a generation keeps returning that generation (a key is never reused for a new job). If the\nfirst request is still running you get `409 IDEMPOTENCY_IN_PROGRESS` with `Retry-After`.\n\n## Retention\nFiles you upload are kept for 30 days. Generated outputs are kept for 1 day (24 hours) from completion; their\nlinks work until `url_expires_at` (the same moment as `file_expires_at`) and polling does not renew them, so download\nwhat you need in time. Idempotency records: 24 hours. Webhook delivery history: 30 days.\n\n## Webhooks\nAdd endpoints in the **API console**. Events: `generation.succeeded`, `generation.failed`,\n`generation.cancelled` (and `webhook.test` on demand). Each delivery is a `POST` with a JSON `WebhookEvent` body and:\n* `JenVid-Signature: v1=<hex HMAC-SHA256(secret, \"<timestamp>.<raw body>\")>`\n* `JenVid-Timestamp: <unix seconds>`\n* `JenVid-Event-Id: <event id>` and `JenVid-Event-Type`\n\nThese are separate from the per-request `notify_url` callbacks of the media API (event type `media.task`, secret from\n`GET /v1/media/notify-secret`, retries after 10 s, 30 s and 60 s), which use the same headers and signature scheme.\n\nVerify the signature over the raw body with a constant-time comparison, reject timestamps more than 300 seconds\nfrom your clock (replay protection) and store processed event ids so a retried delivery is handled once. Respond\nwith any 2xx within 10 seconds. Redirects are not followed. Failed deliveries are retried after about 1 min, 5 min,\n30 min, 2 h, 6 h, 12 h and 24 h, then marked dead (you can retry them from the delivery log). Webhook URLs must\nbe public `https` addresses on port 443 or 8443.\n\n## Versioning\nThe API is versioned by path (`/v1`). Every response carries a `JenVid-Api-Version` header (a date) naming the\nbehaviour revision that served it; this document's `info.version` is the revision of the description. Within v1 we only add fields, endpoints, error codes and enum values;\nclients must ignore unknown fields. Breaking changes ship as `/v2` with at least 6 months of overlap, announced by a\n`Deprecation` header. Renamed model ids keep working as aliases for at least 180 days.\n",
+    "x-jentic-source-url": "https://jenvid.com/openapi.yaml"
+  },
+  "servers": [
+    {
+      "url": "https://jenvid.com",
+      "description": "This JenVid site (filled in when the file is served). Paths include /v1."
+    }
+  ],
+  "paths": {
+    "/v1/models": {
+      "get": {
+        "tags": [
+          "Models"
+        ],
+        "summary": "List models",
+        "operationId": "listModels",
+        "responses": {
+          "200": {
+            "description": "Published models this key may use.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "data"
+                  ],
+                  "properties": {
+                    "object": {
+                      "const": "list"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Model"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/models/{slug}": {
+      "get": {
+        "tags": [
+          "Models"
+        ],
+        "summary": "Get a model",
+        "operationId": "getModel",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The model. Old ids resolve while their alias is live (`deprecated_alias` is then set).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Model"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/media/generate": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Generate media (async task)",
+        "operationId": "mediaGenerate",
+        "description": "Requires scope `generate`. Validates `params` against the model's parameter list, holds the price and queues a\ntask. A key that the model does not declare is rejected with `422 unknown_input` (`details: {field, suggestion?}`)\nbefore anything is held or charged. Sending `prompt` to a model that has no prompt field returns `422 invalid_request` (\"This model does not take a prompt\"). Errors use the media error codes.\n",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9._:\\-]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaGenerateRequest"
+              },
+              "example": {
+                "model": "gpt-image-2.6-flare-2k",
+                "prompt": "a lighthouse at dusk, film photo",
+                "params": {
+                  "aspect_ratio": "16:9"
+                },
+                "notify_url": "https://example.com/hooks/jenvid"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay of an earlier request with the same Idempotency-Key and body.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "schema": {
+                  "const": "true"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaGenerateResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted. Poll the task or wait for the `notify_url` callback.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaGenerateResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MediaError"
+          }
+        }
+      }
+    },
+    "/v1/media/tasks/{id}": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Get a task",
+        "operationId": "mediaGetTask",
+        "description": "Requires scope `read`. Poll every 5 seconds until `is_final`. Each output `url` stays the same on every poll and works without signing in until `url_expires_at` (= `file_expires_at`, 24 hours after completion for generated files). Anyone with the link can download the file, so keep it secret.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Task status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MediaError"
+          }
+        }
+      }
+    },
+    "/v1/media/tasks/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Cancel a task",
+        "operationId": "mediaCancelTask",
+        "description": "Requires scope `generate`. A task the model has not accepted yet is cancelled and refunded at once (`cancelled`). For a task the model already has, the reply is `requested`; the job may still finish and be charged, and the request alone does not release credits (the final outcome decides). A finished task answers `not_cancellable`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Task status. `cancellation` is the original plain string (`cancelled`, `requested` or `not_cancellable`). Additive: `cancellation_details` is the object `{state, requested_at}` and `cancellation_state` repeats the string.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCancelResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MediaError"
+          }
+        }
+      }
+    },
+    "/v1/media/models": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "List media models with parameters",
+        "operationId": "mediaListModels",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "image",
+                "video",
+                "audio"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Models this key may use, with `params` (the accepted `params` of generate) and `price_range`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "data"
+                  ],
+                  "properties": {
+                    "object": {
+                      "const": "list"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Model"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MediaError"
+          }
+        }
+      }
+    },
+    "/v1/media/notify-secret": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Signing secret for notify_url callbacks",
+        "operationId": "mediaNotifySecret",
+        "description": "Requires scope `read`. Callbacks carry the same headers as webhooks (`JenVid-Signature`, `JenVid-Timestamp`, `JenVid-Event-Id` and `JenVid-Event-Type` = `media.task`); verify them with this secret.",
+        "responses": {
+          "200": {
+            "description": "The account's callback signing secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "const": "notify_secret"
+                    },
+                    "secret": {
+                      "type": "string",
+                      "examples": [
+                        "whsec_..."
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MediaError"
+          }
+        }
+      }
+    },
+    "/v1/models/{slug}/pricing": {
+      "get": {
+        "tags": [
+          "Models"
+        ],
+        "summary": "Model price range and option prices",
+        "operationId": "getModelPricing",
+        "description": "Prices are in credits. `price_range.unit` says what one price covers (per use or per second); `options` lists the price for each supported option value at the other defaults (computed from the live price version). A deprecated `lines` array may still be returned; it is always empty. `quote_required` is false only when nothing can change the total (a variable output count makes it true); then confirm the exact price of a request with `POST /v1/quotes`.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pricing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelPricing"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MediaError"
+          }
+        }
+      }
+    },
+    "/v1/keys": {
+      "get": {
+        "tags": [
+          "Keys"
+        ],
+        "summary": "List API keys",
+        "operationId": "listKeys",
+        "description": "Management key (all keys of the account) or a key with \"allow changes via API\" (itself only).",
+        "responses": {
+          "200": {
+            "description": "Keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "const": "list"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApiKey"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MediaError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Keys"
+        ],
+        "summary": "Create an API key",
+        "operationId": "createKey",
+        "description": "Management key only. The new key never has more rights than the management key; omitted limits are inherited from it. The secret is returned once in `key`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiKey"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "description": "The full secret; shown once."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MediaError"
+          }
+        }
+      }
+    },
+    "/v1/keys/{id}": {
+      "get": {
+        "tags": [
+          "Keys"
+        ],
+        "summary": "Get an API key",
+        "operationId": "getKey",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MediaError"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Keys"
+        ],
+        "summary": "Update an API key",
+        "operationId": "updateKey",
+        "description": "A management key can change any key of the account (never granting more than it has). A normal key with \"allow changes via API\" can only change its own label, excluded models and rate limit. `strategy` and `custom_line_ids` are accepted on create and update and then discarded (not stored, not returned as settings).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/MediaError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Keys"
+        ],
+        "summary": "Revoke an API key",
+        "operationId": "deleteKey",
+        "description": "Management key only. The key stops working immediately.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked."
+          },
+          "default": {
+            "$ref": "#/components/responses/MediaError"
+          }
+        }
+      }
+    },
+    "/v1/quotes": {
+      "post": {
+        "tags": [
+          "Generations"
+        ],
+        "summary": "Validate inputs and get an exact price",
+        "operationId": "createQuote",
+        "description": "Requires scope `generate`. Uses the same validation and pricing as a submit, including the strict key check (`422 UNKNOWN_INPUT`, nothing is priced or charged).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Quote.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quote"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/generations": {
+      "post": {
+        "tags": [
+          "Generations"
+        ],
+        "summary": "Submit a generation",
+        "operationId": "createGeneration",
+        "description": "Requires scope `generate`. Reserves the price and queues the job. An undeclared input key (or unknown top-level key) is rejected with `422 UNKNOWN_INPUT` before anything is reserved.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9._:\\-]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/GenerationRequest"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "quote_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Lock the price of an unexpired quote for exactly these inputs."
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "model": "gpt-image-2.6-flare-2k",
+                "inputs": {
+                  "prompt": "a lighthouse at dusk, film photo"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay of an earlier request with the same Idempotency-Key and body.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "schema": {
+                  "const": "true"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Generation"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted. Poll the `Location` URL or wait for a webhook.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Generation"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/generations/{id}": {
+      "get": {
+        "tags": [
+          "Generations"
+        ],
+        "summary": "Get generation status",
+        "operationId": "getGeneration",
+        "description": "Requires scope `read`. While not final, `Retry-After` suggests a polling interval.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Generation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Generation"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/generations/{id}/result": {
+      "get": {
+        "tags": [
+          "Generations"
+        ],
+        "summary": "Get result media",
+        "operationId": "getGenerationResult",
+        "description": "Requires scope `read`. 409 `RESULT_NOT_READY` until the generation has succeeded.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Outputs with platform URLs that work until `url_expires_at`. Calling again returns the same URLs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "object",
+                    "status",
+                    "outputs"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "object": {
+                      "const": "generation.result"
+                    },
+                    "status": {
+                      "const": "succeeded"
+                    },
+                    "outputs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Output"
+                      }
+                    },
+                    "delivery": {
+                      "$ref": "#/components/schemas/TaskDelivery"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/generations/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Generations"
+        ],
+        "summary": "Cancel a generation",
+        "operationId": "cancelGeneration",
+        "description": "Requires scope `generate`. `requested` is not `cancelled`: the job may still finish and be charged, and the\nrequest alone does not release credits (the final outcome decides). A queued job that has not been handed to the model yet is cancelled and its\nreservation released (`200`, cancellation `cancelled`). A job that is being handed to the model right now gets a\nrecorded cancel request (`202`, `requested`): it is stopped before the hand-off completes (reservation released)\nor, if the model already accepted it, cancelled there on a best-effort basis. After the model accepted a job\ncancellation is best effort (`202`, `requested`) and the charge follows the final outcome. If the hand-off was\ninterrupted and its outcome is unknown, the cancel moves the job to `reconciling` (`202`, `requested`): the\nreservation is released if the model never accepted it, otherwise the charge follows the final outcome. Jobs\nalready `reconciling`, and finished jobs, cannot be cancelled: `409` with `not_cancellable`; the charge then\nfollows the final outcome.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Cancel"
+          },
+          "202": {
+            "$ref": "#/components/responses/Cancel"
+          },
+          "409": {
+            "$ref": "#/components/responses/Cancel"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/wallet": {
+      "get": {
+        "tags": [
+          "Wallet"
+        ],
+        "summary": "Wallet balance",
+        "operationId": "getWallet",
+        "description": "Requires scope `read`.",
+        "responses": {
+          "200": {
+            "description": "Balance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "const": "wallet"
+                    },
+                    "currency": {
+                      "const": "credits"
+                    },
+                    "available": {
+                      "$ref": "#/components/schemas/Amount"
+                    },
+                    "reserved": {
+                      "$ref": "#/components/schemas/Amount"
+                    },
+                    "total": {
+                      "$ref": "#/components/schemas/Amount"
+                    },
+                    "key": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "budget": {
+                          "oneOf": [
+                            {
+                              "$ref": "#/components/schemas/Amount"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "spent": {
+                          "$ref": "#/components/schemas/Amount"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/balance": {
+      "get": {
+        "tags": [
+          "Wallet"
+        ],
+        "summary": "Balance with expiring credits",
+        "operationId": "getBalance",
+        "description": "Requires scope `read`. Same figures as `/v1/wallet`, plus when credits expire. Credits are valid for `validity_days` (30) days from the day they are added; spending uses the credits that expire first.",
+        "responses": {
+          "200": {
+            "description": "Balance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "const": "wallet"
+                    },
+                    "currency": {
+                      "const": "credits"
+                    },
+                    "available": {
+                      "$ref": "#/components/schemas/Amount"
+                    },
+                    "reserved": {
+                      "$ref": "#/components/schemas/Amount"
+                    },
+                    "total": {
+                      "$ref": "#/components/schemas/Amount"
+                    },
+                    "validity_days": {
+                      "type": "integer",
+                      "examples": [
+                        30
+                      ]
+                    },
+                    "expiring": {
+                      "type": "array",
+                      "description": "Every group of credits with an amount left, soonest expiry first.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "credits": {
+                            "$ref": "#/components/schemas/Amount"
+                          },
+                          "expires_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time",
+                            "description": "UTC; null = these credits do not expire."
+                          }
+                        }
+                      }
+                    },
+                    "next_expiry": {
+                      "description": "The soonest expiry, or null when nothing you hold expires.",
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "credits": {
+                              "$ref": "#/components/schemas/Amount"
+                            },
+                            "expires_at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/usage": {
+      "get": {
+        "tags": [
+          "Wallet"
+        ],
+        "summary": "Credit history",
+        "operationId": "listUsage",
+        "description": "Requires scope `read`. Newest first. Pass `next_cursor` back as `cursor` for the next page.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "api_key_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page of ledger entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "const": "list"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "examples": [
+                              "hold",
+                              "capture",
+                              "release",
+                              "voucher",
+                              "refund"
+                            ]
+                          },
+                          "amount": {
+                            "$ref": "#/components/schemas/Amount"
+                          },
+                          "reserved_delta": {
+                            "$ref": "#/components/schemas/Amount"
+                          },
+                          "balance_after": {
+                            "$ref": "#/components/schemas/Amount"
+                          },
+                          "legacy": {
+                            "type": "boolean",
+                            "description": "True for entries written before fractional credits (amounts converted with the same rate as the account history)."
+                          },
+                          "generation_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "api_key_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/assets": {
+      "get": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "List library assets",
+        "operationId": "listAssets",
+        "description": "Requires scope `assets`.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page of assets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "const": "list"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Asset"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/assets/uploads": {
+      "post": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Allocate an upload",
+        "operationId": "createUpload",
+        "description": "Requires scope `assets`. Returns an asset in `pending` state and a short-lived upload authorization: send the\nfile with exactly the given `method`, `url` and `headers`, then call `/v1/assets/{id}/complete`.\n\n`upload.auth` says how to authorize the PUT. `same_as_request` (the usual case): send the same credentials as\nthis request, i.e. `Authorization: Bearer <your key>` (the studio uses its session cookie). `none`: the URL is\na pre-signed storage URL; send only the listed `headers` and no Authorization header. `url` is absolute.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mime",
+                  "bytes"
+                ],
+                "properties": {
+                  "filename": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "mime": {
+                    "type": "string",
+                    "examples": [
+                      "image/png",
+                      "video/mp4",
+                      "audio/mpeg"
+                    ]
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "checksum": {
+                    "type": "string",
+                    "description": "Optional sha256 hex",
+                    "verified on completion.": null
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Upload allocated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "asset": {
+                      "$ref": "#/components/schemas/Asset"
+                    },
+                    "upload": {
+                      "type": "object",
+                      "properties": {
+                        "method": {
+                          "type": "string",
+                          "examples": [
+                            "PUT"
+                          ]
+                        },
+                        "url": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "headers": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "Headers to send unchanged (Content-Type). Credentials are described by `auth`."
+                        },
+                        "auth": {
+                          "type": "string",
+                          "enum": [
+                            "same_as_request",
+                            "none"
+                          ],
+                          "description": "same_as_request = send the same Authorization: Bearer <key> as this request; none = pre-signed URL, send no Authorization header."
+                        },
+                        "expires_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/assets/{id}/complete": {
+      "post": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Finalize an upload",
+        "operationId": "completeUpload",
+        "description": "Requires scope `assets`. Verifies type, size and checksum; the asset becomes `ready` or `failed`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/redeem": {
+      "post": {
+        "tags": [
+          "Wallet"
+        ],
+        "summary": "Redeem a voucher code",
+        "operationId": "redeem",
+        "description": "Requires the separate `redeem` scope. Throttled; every wrong code counts.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Credited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "object": {
+                      "const": "redemption"
+                    },
+                    "credited": {
+                      "$ref": "#/components/schemas/Amount"
+                    },
+                    "credits_expires_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When the credits of this code expire (UTC). Present for voucher codes; a repeat of the same redemption returns the original value."
+                    },
+                    "wallet": {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "$ref": "#/components/schemas/Amount"
+                        },
+                        "reserved": {
+                          "$ref": "#/components/schemas/Amount"
+                        },
+                        "currency": {
+                          "const": "credits"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "generation.succeeded": {
+      "post": {
+        "summary": "A generation succeeded (also generation.failed, generation.cancelled)",
+        "parameters": [
+          {
+            "name": "JenVid-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "examples": [
+                "v1=5257a869e7..."
+              ]
+            }
+          },
+          {
+            "name": "JenVid-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "examples": [
+                "1792000000"
+              ]
+            }
+          },
+          {
+            "name": "JenVid-Event-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "JenVid-Event-Type",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx acknowledges the delivery."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "gj_live_<prefix>_<secret>"
+      },
+      "apiKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "The same key in an `X-API-Key` header, for tools that cannot send a bearer token. `Authorization` wins when both are sent."
+      }
+    },
+    "headers": {
+      "RequestId": {
+        "description": "Unique id of this request; include it when contacting support.",
+        "schema": {
+          "type": "string",
+          "examples": [
+            "req_6f1c2b0e9a8d4c3b"
+          ]
+        }
+      }
+    },
+    "parameters": {
+      "Id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Error envelope.",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          },
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Seconds to wait (every 429 and 503",
+            "and 409 IDEMPOTENCY_IN_PROGRESS).": null
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "MediaError": {
+        "description": "Media error envelope (lowercase codes, `retryable`).",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          },
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Seconds to wait (every retryable error)."
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/MediaError"
+            }
+          }
+        }
+      },
+      "Cancel": {
+        "description": "Cancellation outcome.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "description": "`cancellation` stays a plain string here; `cancellation_details` is the additive object `{state, requested_at}` (also nested in `generation.cancellation`).",
+              "properties": {
+                "cancellation": {
+                  "enum": [
+                    "cancelled",
+                    "requested",
+                    "not_cancellable"
+                  ]
+                },
+                "cancellation_details": {
+                  "$ref": "#/components/schemas/Cancellation"
+                },
+                "cancellation_state": {
+                  "enum": [
+                    "cancelled",
+                    "requested",
+                    "not_cancellable"
+                  ]
+                },
+                "generation": {
+                  "$ref": "#/components/schemas/Generation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Cancellation": {
+        "type": "object",
+        "required": [
+          "state",
+          "requested_at"
+        ],
+        "properties": {
+          "state": {
+            "enum": [
+              "cancelled",
+              "requested",
+              "not_cancellable"
+            ]
+          },
+          "requested_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "UTC, ISO 8601. When the request was recorded; null if none was."
+          }
+        }
+      },
+      "Amount": {
+        "type": "string",
+        "pattern": "^-?\\d+\\.\\d{6}$",
+        "description": "Exact credit amount with six decimals.",
+        "examples": [
+          "0.025000"
+        ]
+      },
+      "MediaError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "retryable",
+              "request_id"
+            ],
+            "properties": {
+              "code": {
+                "enum": [
+                  "content_policy_violation",
+                  "invalid_request",
+                  "insufficient_balance",
+                  "quota_exceeded",
+                  "key_config_error",
+                  "ip_not_allowed",
+                  "model_not_found",
+                  "model_not_allowed",
+                  "unauthorized",
+                  "forbidden",
+                  "channel_unavailable",
+                  "upstream_error",
+                  "server_error",
+                  "rate_limited",
+                  "timeout"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryable": {
+                "type": "boolean"
+              },
+              "request_id": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "MediaGenerateRequest": {
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Model id from `GET /v1/media/models`."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Shortcut for the model's prompt parameter."
+          },
+          "params": {
+            "type": "object",
+            "description": "Parameter values by `key`, as listed in the model's `params` (option `code`s, numbers, booleans; media as platform URLs or `{asset_id}`)."
+          },
+          "mode": {
+            "type": "string",
+            "description": "Optional mode (capability)",
+            "for example i2v; the model default when omitted.": null
+          },
+          "notify_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Public https URL (port 443 or 8443) that receives the final task status."
+          },
+          "strategy": {
+            "enum": [
+              "best",
+              "price",
+              "speed",
+              "success"
+            ],
+            "deprecated": true,
+            "description": "Deprecated and ignored. Accepted so existing clients keep working; it does not change how a request is handled."
+          },
+          "custom_line_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "deprecated": true,
+            "description": "Deprecated and ignored. Accepted so existing clients keep working."
+          }
+        }
+      },
+      "MediaGenerateResponse": {
+        "type": "object",
+        "required": [
+          "task_id",
+          "state",
+          "credits_held"
+        ],
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running"
+            ]
+          },
+          "credits_held": {
+            "$ref": "#/components/schemas/Amount"
+          }
+        }
+      },
+      "TaskStatusBase": {
+        "type": "object",
+        "description": "Task fields shared by the poll response (`TaskStatus`) and the cancel response (`TaskCancelResponse`); they differ only in the cancellation fields.",
+        "required": [
+          "task_id",
+          "state",
+          "is_final",
+          "progress",
+          "outputs",
+          "error_code",
+          "error_message",
+          "credits"
+        ],
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "is_final": {
+            "type": "boolean"
+          },
+          "progress": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Estimate only. 0 while queued, and 0 while running when no model estimate is known (progress is never invented); 100 only when succeeded."
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "url",
+                "type",
+                "url_expires_at",
+                "file_expires_at",
+                "expires_at"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "Platform link. Works without signing in until `url_expires_at`; polling returns the same URL. Anyone with the link can download the file: treat it as a secret."
+                },
+                "type": {
+                  "enum": [
+                    "image",
+                    "video",
+                    "audio"
+                  ]
+                },
+                "url_expires_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "UTC, ISO 8601. When `url` stops working. For generated files it equals `file_expires_at`."
+                },
+                "file_expires_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "UTC, ISO 8601. When the file is deleted: 24 hours after the output was completed. null = kept until deleted."
+                },
+                "expires_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "deprecated": true,
+                  "description": "Deprecated alias of `file_expires_at` (the same value). It is the file expiry, not a separate link expiry; use `url_expires_at` for the link."
+                },
+                "width": {
+                  "type": "integer"
+                },
+                "height": {
+                  "type": "integer"
+                },
+                "duration_seconds": {
+                  "type": "number"
+                },
+                "delivery": {
+                  "$ref": "#/components/schemas/DeliveryVerdict"
+                }
+              }
+            }
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/TaskDelivery"
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the media error codes when state is `failed`."
+          },
+          "error_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "credits": {
+            "type": "object",
+            "properties": {
+              "held": {
+                "$ref": "#/components/schemas/Amount"
+              },
+              "captured": {
+                "$ref": "#/components/schemas/Amount"
+              },
+              "refunded": {
+                "$ref": "#/components/schemas/Amount"
+              },
+              "net": {
+                "$ref": "#/components/schemas/Amount"
+              }
+            }
+          }
+        }
+      },
+      "TaskStatus": {
+        "description": "Poll response. `cancellation` is null when no cancel was requested, otherwise {state, requested_at}. `cancellation_details` repeats it and `cancellation_state` is its state as a string (or null).",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TaskStatusBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "cancellation",
+              "cancellation_details",
+              "cancellation_state"
+            ],
+            "properties": {
+              "cancellation": {
+                "description": "null when no cancel was requested. Otherwise {state, requested_at}: `requested` while a cancel request is recorded but the task is not yet final (it may still finish and be charged), `cancelled` once confirmed, `not_cancellable` when the task could not be stopped.",
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Cancellation"
+                  }
+                ]
+              },
+              "cancellation_details": {
+                "description": "Same value as `cancellation`.",
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Cancellation"
+                  }
+                ]
+              },
+              "cancellation_state": {
+                "description": "`cancellation.state` as a string; null when no cancel was requested.",
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "enum": [
+                      "cancelled",
+                      "requested",
+                      "not_cancellable"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "TaskCancelResponse": {
+        "description": "Cancel response: the task with `cancellation` as the ORIGINAL plain string, plus the additive `cancellation_details` object and the `cancellation_state` alias. All three report the outcome of the cancel call itself.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TaskStatusBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "cancellation",
+              "cancellation_details",
+              "cancellation_state"
+            ],
+            "properties": {
+              "cancellation": {
+                "enum": [
+                  "cancelled",
+                  "requested",
+                  "not_cancellable"
+                ],
+                "description": "Plain string, unchanged from the original v1 response."
+              },
+              "cancellation_details": {
+                "$ref": "#/components/schemas/Cancellation"
+              },
+              "cancellation_state": {
+                "enum": [
+                  "cancelled",
+                  "requested",
+                  "not_cancellable"
+                ],
+                "description": "Same value as `cancellation`."
+              }
+            }
+          }
+        ]
+      },
+      "ModelPricing": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "const": "model.pricing"
+          },
+          "model": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "currency": {
+            "const": "credits"
+          },
+          "price_range": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Lowest and highest price at the default options. A range is not the price of one request; use `options` or a quote.",
+            "properties": {
+              "min": {
+                "$ref": "#/components/schemas/Amount"
+              },
+              "max": {
+                "$ref": "#/components/schemas/Amount"
+              },
+              "unit": {
+                "enum": [
+                  "use",
+                  "second"
+                ],
+                "description": "What one price covers: per use (output) or per second of video or audio."
+              },
+              "fixed": {
+                "type": "boolean",
+                "description": "True only when no quote is required, that is when nothing can change the total."
+              }
+            }
+          },
+          "billing_unit": {
+            "type": "string",
+            "description": "What one price in `options` covers (for example per_image, per_second, per_megapixel, per_unit, per_request). Additive field."
+          },
+          "version": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "description": "Price version the figures were computed from. Additive field."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Whether `options` covers every input that affects the price. Additive field."
+          },
+          "lines": {
+            "type": "array",
+            "deprecated": true,
+            "description": "Deprecated. Always an empty array; kept only so older clients do not break. There are no per-line prices.",
+            "items": {
+              "type": "object"
+            }
+          },
+          "options": {
+            "type": "array",
+            "description": "Flat list. Each entry is one value of one input, with every other input at its default and the lowest count. For per_second, per_megapixel and per_unit models the price is per billing unit; otherwise it is the total for one output. A value the model does not support has price null. Clients multiply a per-image price by the number of images.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "param": {
+                  "type": "string",
+                  "description": "The parameter key to send."
+                },
+                "option": {
+                  "description": "The option code to send."
+                },
+                "label": {
+                  "type": "string"
+                },
+                "price": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Amount"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "quote_required": {
+            "type": "boolean",
+            "description": "False only when nothing can change the total. A variable output count makes it true. Ask `POST /v1/quotes` for the exact price when true."
+          }
+        }
+      },
+      "ApiKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "object": {
+            "const": "api_key"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "disabled",
+              "exhausted",
+              "revoked",
+              "expired"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "generate",
+                "read",
+                "assets",
+                "redeem"
+              ]
+            }
+          },
+          "model_allowlist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "excluded_models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "budget": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spent": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "rate_limit_per_minute": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "strategy": {
+            "enum": [
+              "best",
+              "price",
+              "speed",
+              "success",
+              "custom"
+            ],
+            "deprecated": true,
+            "description": "Deprecated and ignored."
+          },
+          "ip_allowlist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IP addresses or CIDR ranges; empty = any address."
+          },
+          "allow_api_changes": {
+            "type": "boolean"
+          },
+          "is_management": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_used_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "KeyRequest": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "generate",
+                "read",
+                "assets",
+                "redeem"
+              ]
+            }
+          },
+          "model_allowlist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "excluded_models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "budget": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rate_limit_per_minute": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "strategy": {
+            "enum": [
+              "best",
+              "price",
+              "speed",
+              "success"
+            ],
+            "deprecated": true,
+            "description": "Deprecated and ignored. Accepted so existing clients keep working."
+          },
+          "custom_line_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "deprecated": true,
+            "description": "Deprecated and ignored."
+          },
+          "ip_allowlist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50
+          },
+          "allow_api_changes": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "request_id"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "request_id": {
+                "type": "string"
+              },
+              "retryable": {
+                "type": "boolean",
+                "description": "Whether the same request may succeed later."
+              },
+              "details": {
+                "type": "object",
+                "description": "For INVALID_INPUT: {errors: [{field, code, message}]}. For 429/503 limit errors: {retryAfterSeconds}."
+              }
+            }
+          }
+        }
+      },
+      "Model": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable public model id (slug)."
+          },
+          "object": {
+            "const": "model"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "family": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "output": {
+            "enum": [
+              "image",
+              "video",
+              "audio"
+            ]
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "examples": [
+                    "t2i",
+                    "i2i",
+                    "t2v",
+                    "i2v",
+                    "lipsync",
+                    "upscale"
+                  ]
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": {
+                  "type": "boolean"
+                },
+                "inputs": {
+                  "type": "object",
+                  "description": "Input schema for this mode: exactly the schema submits are validated against ({version, fields[], constraints[]})."
+                }
+              }
+            }
+          },
+          "pricing": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Amount"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "currency": {
+                "const": "credits"
+              },
+              "unit": {
+                "enum": [
+                  "per_image",
+                  "per_second",
+                  "per_megapixel",
+                  "per_unit",
+                  "per_request"
+                ],
+                "description": "What `from` and the totals cover."
+              },
+              "options": {
+                "type": "object",
+                "description": "Option price matrix. Totals are decimal strings, never localized. When `complete` is false only the `from` price is known: use POST /v1/quotes for an exact price.",
+                "properties": {
+                  "version": {
+                    "type": [
+                      "string",
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Price version the matrix was computed from."
+                  },
+                  "complete": {
+                    "type": "boolean",
+                    "description": "True when `combinations` lists every supported combination."
+                  },
+                  "dimensions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "param": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "boolean",
+                          "description": "Whether this dimension is a quantity."
+                        },
+                        "free": {
+                          "type": "boolean",
+                          "description": "Whether the dimension does not change the price."
+                        },
+                        "default": {},
+                        "values": {
+                          "type": "array",
+                          "items": {}
+                        }
+                      }
+                    }
+                  },
+                  "combinations": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "description": "null when the matrix is not complete.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "options": {
+                          "type": "object",
+                          "description": "Option values by param key."
+                        },
+                        "supported": {
+                          "type": "boolean",
+                          "description": "false = the model does not support this combination."
+                        },
+                        "total": {
+                          "oneOf": [
+                            {
+                              "$ref": "#/components/schemas/Amount"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Exact total in credits; null when unsupported."
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "quote_required": {
+                "type": "boolean",
+                "description": "True only when the price is not fixed, that is when it depends on inputs; then ask for a quote. False only when nothing can change the total: a variable output count makes it true. A per-image price stays per image; clients multiply by the number of images."
+              }
+            }
+          },
+          "est_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "thumbnail_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "output_group": {
+            "enum": [
+              "image",
+              "video",
+              "audio"
+            ]
+          },
+          "params": {
+            "type": "array",
+            "description": "Parameters of the default mode: key, label, type, required, default, min/max, and for enums the accepted option `code`s with labels. Send values in `params` of generate.",
+            "items": {
+              "type": "object"
+            }
+          },
+          "price_range": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Lowest..highest price at default options."
+          },
+          "deprecated_alias": {
+            "type": "string"
+          }
+        }
+      },
+      "GenerationRequest": {
+        "type": "object",
+        "required": [
+          "inputs"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Model id (old ids keep working while their rename alias is live), or \"@name\" for one of your personal aliases. Required unless `alias` is set."
+          },
+          "alias": {
+            "type": "string",
+            "description": "One of your personal model aliases (with or without \"@\"); takes precedence over `model`."
+          },
+          "mode": {
+            "type": "string",
+            "description": "One of the model's modes; default mode when omitted."
+          },
+          "inputs": {
+            "type": "object",
+            "description": "Values for the mode's input schema. Media inputs accept platform URLs from your library or\n`{\"asset_id\": \"<uuid>\"}` references to your own ready assets.\n"
+          }
+        }
+      },
+      "Quote": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "object": {
+            "const": "quote"
+          },
+          "model": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "currency": {
+            "const": "credits"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "breakdown": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "base",
+                    "addon"
+                  ]
+                },
+                "quantity": {
+                  "type": "string",
+                  "description": "Decimal quantity."
+                },
+                "rate": {
+                  "$ref": "#/components/schemas/Amount"
+                },
+                "subtotal": {
+                  "$ref": "#/components/schemas/Amount"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Generation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "object": {
+            "const": "generation"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "finalizing",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "reconciling"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the platform accepted the request (same as created_at)."
+          },
+          "submitted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the job was dispatched to the model; null while it is still waiting on the platform."
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the model reported it running; if the model never reports a start, the dispatch time (submitted_at). See timing.timing_basis."
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "timing": {
+            "type": "object",
+            "description": "Where the time went, derived from the recorded timestamps only. A value is null while its interval is still\nopen or a timestamp is missing. `local_wait_seconds` = queued_at -> submitted_at (waiting on the platform);\n`model_queue_seconds` = submitted_at -> model start (waiting at the model); `run_seconds` = start -> finished_at.\nWhen the model never reported that it started running (`timing_basis` = `dispatch_to_finish`),\n`model_queue_seconds` is null (unknown, not zero) and `run_seconds` is measured from `submitted_at` to `finished_at`.\n",
+            "properties": {
+              "local_wait_seconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "model_queue_seconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "null when the model never reported running."
+              },
+              "run_seconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "timing_basis": {
+                "enum": [
+                  "supplier_reported",
+                  "dispatch_to_finish",
+                  null
+                ],
+                "description": "supplier_reported: the model reported its start. dispatch_to_finish: it did not, so run_seconds spans dispatch to finish. null until known."
+              }
+            }
+          },
+          "eta": {
+            "description": "Expected run time range. Never invented: built only from the model's published estimate and/or the recent median\nrun time of the model; null when neither is known or the generation is final. The finish times are anchored at the\nmodel start (or dispatch) and are null while the job is still waiting on the platform.\n",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "low_seconds": {
+                    "type": "integer"
+                  },
+                  "high_seconds": {
+                    "type": "integer"
+                  },
+                  "basis": {
+                    "enum": [
+                      "model_estimate",
+                      "recent_median",
+                      "model_estimate_and_recent_median"
+                    ]
+                  },
+                  "earliest_finish_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "latest_finish_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                }
+              }
+            ]
+          },
+          "charge": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "enum": [
+                  "held",
+                  "captured",
+                  "released"
+                ]
+              },
+              "held": {
+                "$ref": "#/components/schemas/Amount"
+              },
+              "final": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Amount"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "currency": {
+                "const": "credits"
+              }
+            }
+          },
+          "units": {
+            "type": "object",
+            "properties": {
+              "requested": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Normalized output count resolved from the mode schema (declared default included) before quoting; null only when unknown (no quantity field, or a historical row)."
+              },
+              "delivered": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Outputs delivered; never more than requested. Extra outputs are not delivered or charged."
+              }
+            }
+          },
+          "wait_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancellation": {
+            "description": "null when no cancel was requested; otherwise {state, requested_at} as on media tasks.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Cancellation"
+              }
+            ]
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "examples": [
+                      "TIMEOUT",
+                      "CONTENT_BLOCKED",
+                      "MODEL_UNAVAILABLE",
+                      "NO_OUTPUT",
+                      "GENERATION_FAILED"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "quote_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "enum": [
+              "studio",
+              "api"
+            ]
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "self": {
+                "type": "string",
+                "format": "uri"
+              },
+              "result": {
+                "type": "string",
+                "format": "uri"
+              },
+              "cancel": {
+                "type": "string",
+                "format": "uri"
+              }
+            }
+          }
+        },
+        "description": "`queued` still waiting on the platform (not yet sent to the model); once the job is being submitted or has been\naccepted the status is `running`; `finalizing` output being stored and the charge\nsettled; `reconciling` outcome being confirmed after an interrupted hand-off (never resubmitted blindly);\n`succeeded`, `failed`, `cancelled` are final.\n"
+      },
+      "Output": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "file"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Platform URL. Works without signing in until `url_expires_at`; the same URL is returned every time. Anyone with the link can download the file: treat it as a secret. Disabling a key does not revoke links already issued."
+          },
+          "url_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "UTC, ISO 8601. When `url` stops working."
+          },
+          "file_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "UTC, ISO 8601. When the file is deleted (24 hours after completion)."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "deprecated": true,
+            "description": "Deprecated alias of `file_expires_at`."
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "duration_seconds": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unavailable": {
+            "const": true,
+            "description": "Set (with url null) when this output could not be stored or is no longer available. Every output of the generation is listed, in order."
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/DeliveryVerdict"
+          }
+        }
+      },
+      "DeliveryVerdict": {
+        "type": "object",
+        "description": "Additive. Whether this file can be downloaded right now. `state` and `credits` of the task are never changed by it: a succeeded, charged task that has nothing to download says so here instead of only returning an empty list.",
+        "required": [
+          "status",
+          "reason",
+          "retryable"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "available",
+              "partial",
+              "pending",
+              "link_unavailable",
+              "expired",
+              "unavailable"
+            ],
+            "description": "`available` a link is present; `partial` (whole task only) some outputs have a link; `pending` not there yet (task running, or the file still being stored); `link_unavailable` the file is kept but the link could not be made this time, ask again; `expired` the file passed its retention; `unavailable` there is no file to deliver."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "task_not_final",
+              "task_failed",
+              "task_cancelled",
+              "no_output",
+              "some_outputs_unavailable",
+              "file_not_ready",
+              "file_not_stored",
+              "file_missing",
+              "file_expired",
+              "link_signing_failed",
+              null
+            ],
+            "description": "Why there is no link (null when `available`)."
+          },
+          "retryable": {
+            "type": "boolean",
+            "description": "True when asking again later (polling, `GET .../result`, or the next webhook retry) can produce a link."
+          }
+        }
+      },
+      "TaskDelivery": {
+        "description": "Additive overall verdict of a task with one entry per produced output (also the outputs left out of `outputs` because they have no link). Present on `GET /v1/generations/{id}/result`, the media task status and `media.task` webhook bodies. A webhook body whose links expired or could not be signed is rebuilt when it is sent; the event id stays the same on every retry.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DeliveryVerdict"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "outputs_total": {
+                "type": "integer"
+              },
+              "outputs_available": {
+                "type": "integer"
+              },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/DeliveryVerdict"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "index": {
+                          "type": "integer"
+                        },
+                        "type": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Asset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "object": {
+            "const": "asset"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "quarantined",
+              "ready",
+              "failed",
+              "deleted"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Platform URL (ready assets only). Uploads are kept for 30 days; see `expires_at`."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "WebhookEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "created",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "examples": [
+              "evt_0f1e2d3c4b5a69788796a5b4c3d2e1f0_succeeded"
+            ]
+          },
+          "type": {
+            "enum": [
+              "generation.succeeded",
+              "generation.failed",
+              "generation.cancelled",
+              "webhook.test"
+            ]
+          },
+          "created": {
+            "type": "integer",
+            "description": "Unix seconds."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "generation": {
+                "$ref": "#/components/schemas/Generation"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {
+      "apiKeyHeader": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Media"
+    },
+    {
+      "name": "Models"
+    },
+    {
+      "name": "Keys"
+    },
+    {
+      "name": "Generations"
+    },
+    {
+      "name": "Wallet"
+    },
+    {
+      "name": "Assets"
+    }
+  ]
+}
