@@ -1,0 +1,496 @@
+openapi: 3.1.0
+info:
+  title: PC28 (加拿大28) 开奖数据 API
+  version: 1.0.0
+  description: |
+    加拿大 PC28（加拿大28）公开开奖数据接口，无需 API Key，支持 JSON 与 XML 双格式输出。
+
+    加拿大 PC28 的算法：BCLC Keno 每期开出 20 个号码（1-80），升序排列后按三组固定位置取和值的个位得到三球，
+    三球相加即和值（0-27）：
+
+        ball1 = 第 2/5/8/11/14/17 位之和的个位
+        ball2 = 第 3/6/9/12/15/18 位之和的个位
+        ball3 = 第 4/7/10/13/16/19 位之和的个位
+
+    派生属性：大小（0-13 小 / 14-27 大）、单双、组合（豹子/对子/顺子/杂六）、形态（极/边/中 三态组合）。
+
+    所有接口均返回 `Access-Control-Allow-Origin: *`，可直接在浏览器端跨域调用。
+    XML 输出：加 `?format=xml` 或发送 `Accept: application/xml`。
+  contact:
+    name: PC28 开奖数据
+    url: https://pc2f.cc/docs.html
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: https://pc2f.cc
+    description: 生产环境
+tags:
+  - name: 开奖
+    description: 最新一期与历史记录
+  - name: 统计
+    description: 分布、遗漏、长龙
+  - name: 工具
+    description: 算法计算与数据导出
+paths:
+  /api:
+    get:
+      tags: [开奖]
+      operationId: index
+      summary: 接口总览
+      description: 返回站点信息与全部端点清单。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  description:
+                    type: string
+                  endpoints:
+                    type: object
+                    additionalProperties:
+                      type: string
+  /api/latest:
+    get:
+      tags: [开奖]
+      operationId: latestDraw
+      summary: 最新一期完整记录
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Draw"
+        "404":
+          description: 暂无数据
+  /api/result:
+    get:
+      tags: [开奖]
+      operationId: latestResult
+      summary: 最新一期极简结果
+      description: 只含期号与三球和值，适合轻量轮询。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Result"
+  /api/raw:
+    get:
+      tags: [开奖]
+      operationId: latestRaw
+      summary: 最新一期的原始 Keno 号码
+      description: 返回未经 PC28 转换的 20 个原始开奖号码，便于自行复算。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  issue:
+                    type: string
+                  opened_at:
+                    type: string
+                  keno_numbers:
+                    type: array
+                    minItems: 20
+                    maxItems: 20
+                    items:
+                      type: integer
+                      minimum: 1
+                      maximum: 80
+  /api/history:
+    get:
+      tags: [开奖]
+      operationId: history
+      summary: 历史开奖记录
+      description: 按期号倒序返回。超过 500 期请用 `before_issue` 翻页。
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 50
+        - name: before_issue
+          in: query
+          description: 只返回期号小于该值的记录，用于翻页。
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Draw"
+  /api/status:
+    get:
+      tags: [开奖]
+      operationId: status
+      summary: 采集器与开奖节奏状态
+      description: |
+        `schedule.status` 取值 `active` / `maintenance` / `stale`，用于判断当前数据是否可信。
+        BCLC Keno 每天有维护窗口，该时段内最新一期会停留在上一期。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  latest_issue:
+                    type: string
+                  schedule:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum: [active, maintenance, stale]
+                      status_text:
+                        type: string
+                      in_maintenance:
+                        type: boolean
+                      output_now:
+                        type: string
+                      latest_age_ms:
+                        type: integer
+                      stale_after_ms:
+                        type: integer
+                  collector:
+                    type: object
+                    properties:
+                      last_fetch_at:
+                        type: string
+                      last_ok_at:
+                        type: string
+                      last_error:
+                        type: string
+                      last_status:
+                        type: integer
+                      last_issue:
+                        type: string
+                      proxy_mode:
+                        type: string
+                      updated_at:
+                        type: string
+  /api/calc:
+    get:
+      tags: [工具]
+      operationId: calc
+      summary: 由 20 个 Keno 号码计算三球
+      parameters:
+        - name: numbers
+          in: query
+          required: true
+          description: 20 个 1-80 的号码，逗号/空格/分号分隔。
+          schema:
+            type: string
+        - name: issue
+          in: query
+          description: 可选，原样回显到期号字段。
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalcResult"
+        "400":
+          description: 号码数量或取值范围不合法
+  /api/export.csv:
+    get:
+      tags: [工具]
+      operationId: exportCsv
+      summary: 导出历史开奖 CSV
+      description: UTF-8 带 BOM，时间正序，最多 5000 行。
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5000
+            default: 5000
+      responses:
+        "200":
+          description: CSV 文件
+          content:
+            text/csv:
+              schema:
+                type: string
+  /api/stats/omit:
+    get:
+      tags: [统计]
+      operationId: statsOmit
+      summary: 各维度遗漏值
+      description: 返回窗口内每个取值的当前遗漏与历史最大遗漏。`last_seen` 为 -1 表示窗口内从未出现。
+      parameters:
+        - name: window
+          in: query
+          schema:
+            type: integer
+            default: 100
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  window:
+                    type: integer
+                  dimensions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        items:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              label:
+                                type: string
+                              omit:
+                                type: integer
+                              max_omit:
+                                type: integer
+                              last_seen:
+                                type: integer
+  /api/stats/today:
+    get:
+      tags: [统计]
+      operationId: statsToday
+      summary: 今日已开各维度计数
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  date:
+                    type: string
+                  count:
+                    type: integer
+                  dimensions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        items:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              label:
+                                type: string
+                              count:
+                                type: integer
+  /api/dragon:
+    get:
+      tags: [统计]
+      operationId: dragon
+      summary: 当前进行中的长龙
+      description: 长龙分单挑、跳、周期三类，各自有最小报告长度。
+      parameters:
+        - name: window
+          in: query
+          schema:
+            type: integer
+            default: 100
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind:
+                          type: string
+                          description: 单挑 / 跳 / 周期
+                        content:
+                          type: string
+                          description: 大小 / 单双 / 组合 / 龙虎
+                        status:
+                          type: string
+                        count:
+                          type: integer
+                          description: 连续期数
+                        start:
+                          type: string
+                        end:
+                          type: string
+  /api/trend/{dim}:
+    get:
+      tags: [统计]
+      operationId: trend
+      summary: 某维度的窗口内分布
+      parameters:
+        - name: dim
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [sum, size, parity, combo, dragon_tiger, tail]
+        - name: window
+          in: query
+          schema:
+            type: integer
+            default: 100
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  window:
+                    type: integer
+                  name:
+                    type: string
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        label:
+                          type: string
+                        count:
+                          type: integer
+                        ratio:
+                          type: number
+                        last_streak:
+                          type: integer
+        "400":
+          description: 维度名不存在
+components:
+  schemas:
+    Draw:
+      type: object
+      required: [issue, opened_at, ball1, ball2, ball3, sum]
+      properties:
+        issue:
+          type: string
+          example: "3511909"
+        opened_at:
+          type: string
+          description: 北京时间，格式 YYYY-MM-DD HH:MM:SS
+          example: "2026-11-28 09:33:00"
+        opened_at_ms:
+          type: integer
+          format: int64
+          description: UTC 毫秒时间戳
+        ball1:
+          type: integer
+          minimum: 0
+          maximum: 9
+        ball2:
+          type: integer
+          minimum: 0
+          maximum: 9
+        ball3:
+          type: integer
+          minimum: 0
+          maximum: 9
+        sum:
+          type: integer
+          minimum: 0
+          maximum: 27
+        size:
+          type: string
+          enum: [small, big]
+        parity:
+          type: string
+          enum: [odd, even]
+        combo:
+          type: string
+          enum: [leopard, pair, straight, mixed]
+        shape:
+          type: string
+          description: 极/边/中 三态组合，如 "极极极"
+          example: "极极极"
+        keno_numbers:
+          type: array
+          minItems: 20
+          maxItems: 20
+          items:
+            type: integer
+            minimum: 1
+            maximum: 80
+    Result:
+      type: object
+      properties:
+        issue:
+          type: string
+        num1:
+          type: integer
+        num2:
+          type: integer
+        num3:
+          type: integer
+        sum:
+          type: integer
+    CalcResult:
+      type: object
+      properties:
+        issue:
+          type: string
+        num1:
+          type: integer
+        num2:
+          type: integer
+        num3:
+          type: integer
+        sum:
+          type: integer
+        size:
+          type: string
+          enum: [small, big]
+        parity:
+          type: string
+          enum: [odd, even]
+        combo:
+          type: string
+          enum: [leopard, pair, straight, mixed]
+        shape:
+          type: string
